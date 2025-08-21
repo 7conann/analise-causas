@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="pt-br">
+
+<head>
+    <meta charset="utf-8" />
+    <title>RCA – Preview via Webhook</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root {
+            --bg: #0b1020;
+            --panel: #111831;
+            --text: #e8edf8;
+            --muted: #98a2b3;
+            --accent: #7c9cff;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, Arial;
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        header {
+            padding: 16px 20px;
+            border-bottom: 1px solid #1f2a4a;
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: .2px;
+        }
+
+        main {
+            padding: 20px;
+            display: grid;
+            gap: 16px;
+            grid-template-columns: 340px 1fr;
+        }
+
+        .card {
+            background: var(--panel);
+            border: 1px solid #1f2a4a;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .card h2 {
+            margin: 0 0 10px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #cdd7ff;
+            letter-spacing: .2px;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 140px;
+            resize: vertical;
+            border-radius: 10px;
+            border: 1px solid #233055;
+            background: #0f1530;
+            color: var(--text);
+            padding: 12px;
+            font-family: ui-monospace, Menlo, Consolas, monospace;
+        }
+
+        .row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        button,
+        .btn {
+            appearance: none;
+            border: 1px solid #27335a;
+            background: #1a2550;
+            color: #eaf0ff;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: .15s;
+        }
+
+        button:hover,
+        .btn:hover {
+            transform: translateY(-1px);
+            background: #202c60;
+        }
+
+        .btn-secondary {
+            background: #0f1530;
+        }
+
+        .muted {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .status {
+            font-size: 12px;
+            color: #b8c1ff;
+            margin-top: 8px;
+            min-height: 18px;
+        }
+
+        .out-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            height: calc(100vh - 120px);
+        }
+
+        iframe {
+            flex: 1 1 auto;
+            width: 100%;
+            border: 1px solid #1f2a4a;
+            border-radius: 12px;
+            background: white;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .note {
+            font-size: 12px;
+            color: #a5b0cd;
+        }
+
+        .danger {
+            color: #ffb4b4;
+        }
+
+        .success {
+            color: #85ffaa;
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>Relatório RCA – Preview via Webhook</h1>
+    </header>
+
+    <main>
+        <!-- Lado esquerdo (controles) -->
+        <section class="card">
+
+            <h2>Entrada & Ações</h2>
+            <div class="muted" style="margin-bottom:6px">
+                <b>Descrição: </b>
+                Ruptura dos parafusos responsáveis pela fixação do redutor do decantador 06, que resultou na parada do
+                equipamento.
+                Histórico indica recorrência em safras anteriores. TAG: 351MR06 | Patrimônio: RD-08.009113. Ocorrência
+                com ~78 min de
+                indisponibilidade setorial. Observou-se acúmulo de impurezas/minerais ao longo dos anos e possíveis
+                falhas de
+                proteção/sobrecarga.
+            </div>
+            <label for="payload">Payload (JSON) – opcional</label>
+            <textarea id="payload" spellcheck="false" placeholder='{}'></textarea>
+
+            <div class="row" style="margin-top:8px">
+                <button id="btnFetch">Executar (fetch)</button>
+                <button id="btnForm" class="btn btn-secondary" title="Usa um POST via form para contornar CORS">Executar
+                    (fallback sem CORS)</button>
+            </div>
+
+            <div class="status" id="status"></div>
+            <hr style="border:0;border-top:1px solid #1f2a4a; margin:12px 0" />
+
+            <div class="row">
+                <button id="btnDownload" class="btn">Baixar HTML</button>
+                <button id="btnPrint" class="btn btn-secondary">Imprimir / PDF</button>
+            </div>
+            <p class="muted" style="margin-top:8px">
+                • O botão <b>fetch</b> tenta ler o retorno e injetar no iframe (habilita baixar/imprimir).<br>
+                • O <b>fallback</b> posta via &lt;form&gt; direto no iframe (funciona sem CORS), mas não permite
+                baixar/imprimir se o navegador bloquear acesso cross-origin.
+            </p>
+        </section>
+
+        <!-- Lado direito (preview) -->
+        <section class="card out-wrap">
+            <div class="toolbar">
+                <span class="note">Preview do retorno do Webhook</span>
+            </div>
+            <iframe id="preview" title="Preview"></iframe>
+        </section>
+    </main>
+
+    <!-- Form de fallback (sem CORS) -->
+    <form id="fallbackForm" method="POST" target="preview" style="display:none"
+        action="https://n8n.grupobeely.com.br/webhook/d620f8b0-a685-4eb7-a9db-367431e11b8e">
+        <!-- se precisar mandar algo, este input vai junto -->
+        <input type="hidden" name="payload" id="payloadField" value="">
+    </form>
+
+    <script>
+        const WEBHOOK_URL = "https://n8n.grupobeely.com.br/webhook/d620f8b0-a685-4eb7-a9db-367431e11b8e";
+
+        const txtPayload = document.getElementById('payload');
+        const btnFetch = document.getElementById('btnFetch');
+        const btnForm = document.getElementById('btnForm');
+        const statusEl = document.getElementById('status');
+        const iframe = document.getElementById('preview');
+        const btnDL = document.getElementById('btnDownload');
+        const btnPrint = document.getElementById('btnPrint');
+
+        let lastHtml = "";
+
+        function setStatus(msg, cls = "") {
+            statusEl.className = "status " + cls;
+            statusEl.textContent = msg || "";
+        }
+
+        // Util: baixa um blob como arquivo
+        function download(filename, text) {
+            const blob = new Blob([text], { type: "text/html;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        // EXECUTAR VIA FETCH (se CORS permitir)
+        btnFetch.addEventListener('click', async () => {
+            setStatus("Executando…", "note");
+            lastHtml = "";
+            try {
+                const bodyText = txtPayload.value.trim();
+                let bodyJSON = {};
+                if (bodyText) {
+                    try { bodyJSON = JSON.parse(bodyText); }
+                    catch (e) { return setStatus("Payload não é JSON válido.", "danger"); }
+                }
+
+                const resp = await fetch(WEBHOOK_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(bodyJSON)
+                });
+
+                const ct = (resp.headers.get("content-type") || "").toLowerCase();
+                if (!resp.ok) {
+                    const t = await resp.text();
+                    setStatus("Erro HTTP: " + resp.status, "danger");
+                    iframe.srcdoc = `<pre style="white-space:pre-wrap">${t}</pre>`;
+                    return;
+                }
+
+                if (ct.includes("application/json")) {
+                    const data = await resp.json();
+                    // Espera { html: "<...>" } – se não houver, mostra JSON raw
+                    const html = (data && data.html) ? data.html : `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+                    lastHtml = html;
+                    iframe.srcdoc = html;
+                    setStatus("OK (JSON → HTML)", "success");
+                } else {
+                    // Assume que o retorno já é HTML
+                    const html = await resp.text();
+                    lastHtml = html;
+                    iframe.srcdoc = html;
+                    setStatus("OK (HTML direto)", "success");
+                }
+            } catch (err) {
+                setStatus("Falha no fetch (provável CORS). Use o fallback.", "danger");
+                console.error(err);
+            }
+        });
+
+        // FALLBACK VIA FORM → posta direto no iframe (contorna CORS)
+        btnForm.addEventListener('click', () => {
+            setStatus("Executando via formulário…", "note");
+            try {
+                document.getElementById('payloadField').value = txtPayload.value.trim();
+                document.getElementById('fallbackForm').submit();
+                lastHtml = ""; // não teremos acesso ao conteúdo (cross-origin)
+                setStatus("Enviado (fallback). Se o webhook retornar HTML, ele aparece no iframe.", "success");
+            } catch (e) {
+                setStatus("Falha ao enviar via formulário.", "danger");
+            }
+        });
+
+        // Baixar HTML (só quando usamos fetch e temos srcdoc)
+        btnDL.addEventListener('click', () => {
+            if (!lastHtml) return setStatus("Nada para baixar. Use o modo fetch.", "danger");
+            download("relatorio-rca.html", lastHtml);
+        });
+
+        // Imprimir / salvar como PDF (só funciona no modo fetch/srcdoc)
+        btnPrint.addEventListener('click', () => {
+            if (!lastHtml) return setStatus("Impressão disponível apenas no modo fetch.", "danger");
+            // usar timeout pequeno para garantir render
+            setTimeout(() => {
+                iframe.contentWindow && iframe.contentWindow.print();
+            }, 100);
+        });
+
+        // payload exemplo opcional (deixe vazio se o pipeline não precisa)
+        txtPayload.value = "";
+    </script>
+</body>
+
+</html>
